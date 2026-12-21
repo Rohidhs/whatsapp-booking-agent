@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glow Studio (Demo) — WhatsApp Booking Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { background: #111b21; display: flex; justify-content: center; min-height: 100vh; }
+  #phone { width: 100%; max-width: 430px; display: flex; flex-direction: column; background: #0b141a; }
+  header { background: #1f2c34; color: #e9edef; padding: 10px 14px; display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #00a884; color: #fff;
+            display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; }
+  header h1 { font-size: 16px; font-weight: 600; }
+  header p { font-size: 12px; color: #8696a0; }
+  #restart { margin-left: auto; background: none; border: 1px solid #8696a0; color: #e9edef;
+             border-radius: 14px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  #chat { flex: 1; overflow-y: auto; padding: 14px 10px; background: #0b141a;
+          background-image: radial-gradient(#ffffff10 1px, transparent 1px); background-size: 22px 22px; }
+  .row { display: flex; margin: 4px 0; }
+  .row.me { justify-content: flex-end; }
+  .bubble { max-width: 82%; padding: 8px 10px 6px; border-radius: 8px; font-size: 14.5px;
+            line-height: 1.4; color: #e9edef; white-space: pre-wrap; word-wrap: break-word; }
+  .bot .bubble { background: #1f2c34; border-top-left-radius: 0; }
+  .me .bubble { background: #005c4b; border-top-right-radius: 0; }
+  .time { display: block; text-align: right; font-size: 10.5px; color: #ffffff99; margin-top: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 8px 4px; max-width: 92%; }
+  .chip { background: #1f2c34; color: #00a884; border: 1px solid #00a88466; border-radius: 16px;
+          padding: 7px 12px; font-size: 13.5px; cursor: pointer; }
+  .chip:hover:not(:disabled) { background: #00a884; color: #fff; }
+  .chip:disabled { opacity: .45; cursor: default; }
+  footer { display: flex; gap: 8px; padding: 8px; background: #0b141a; }
+  #input { flex: 1; border: none; outline: none; border-radius: 22px; padding: 11px 16px;
+           background: #1f2c34; color: #e9edef; font-size: 15px; }
+  #input:disabled { opacity: .5; }
+  #send { width: 44px; height: 44px; border: none; border-radius: 50%; background: #00a884;
+          color: #fff; font-size: 18px; cursor: pointer; }
+  #send:disabled { opacity: .5; cursor: default; }
+  .demo-tag { text-align: center; color: #ffd279; font-size: 11.5px; padding: 5px; background: #182229; }
+</style>
+</head>
+<body>
+<div id="phone">
+  <header>
+    <div class="avatar">G</div>
+    <div><h1 id="biz-name">Glow Studio (Demo Salon)</h1><p>online · replies instantly</p></div>
+    <button id="restart" onclick="start()">↻ Restart</button>
+  </header>
+  <div class="demo-tag">DEMO — fictional salon, sample prices, no real booking is sent</div>
+  <div id="chat"></div>
+  <footer>
+    <input id="input" placeholder="Tap an option above…" disabled autocomplete="off">
+    <button id="send" disabled onclick="sendText()">➤</button>
+  </footer>
+</div>
+
+<script>
+const chat = document.getElementById('chat');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+let state = {};        // service, staff, date, time, name, phone
+let awaiting = null;   // 'name' | 'phone' | null
+
+const now = () => new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function bubble(text, who='bot') {
+  const row = document.createElement('div');
+  row.className = 'row ' + who;
+  row.innerHTML = `<div class="bubble">${esc(text)}<span class="time">${now()}${who==='me'?' ✓✓':''}</span></div>`;
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+  return row;
+}
+
+function chips(options) {  // [{label, onPick}]
+  const wrap = document.createElement('div');
+  wrap.className = 'chips';
+  options.forEach(o => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.textContent = o.label;
+    b.onclick = () => {
+      wrap.querySelectorAll('button').forEach(x => x.disabled = true);
+      bubble(o.label, 'me');
+      o.onPick();
+    };
+    wrap.appendChild(b);
+  });
+  chat.appendChild(wrap);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function askText(kind, placeholder) {
+  awaiting = kind;
+  input.disabled = false; sendBtn.disabled = false;
+  input.placeholder = placeholder; input.value = ''; input.focus();
+}
+function lockText() {
+  awaiting = null;
+  input.disabled = true; sendBtn.disabled = true;
+  input.placeholder = 'Tap an option above…'; input.value = '';
+}
+input.addEventListener('keydown', e => { if (e.key === 'Enter') sendText(); });
+
+function sendText() {
+  const v = input.value.trim();
+  if (!v || !awaiting) return;
+  bubble(v, 'me');
+  const kind = awaiting; lockText();
+  if (kind === 'name') {
+    state.name = v;
+    bubble(`Thanks, ${v}! What's your mobile number? (for the reminder)`);
+    askText('phone', 'e.g. +971 50 000 0000');
+  } else if (kind === 'phone') {
+    state.phone = v;
+    confirmStep();
+  }
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+
+async function start() {
+  state = {}; lockText(); chat.innerHTML = '';
+  const { data } = await api('/services');
+  document.getElementById('biz-name').textContent = data.business;
+  bubble(`Assalamu alaikum! 👋 Welcome to ${data.business}, Al Qusais.\nWhich service would you like to book?`);
+  chips(data.services.map(s => ({
+    label: `${s.name} · AED ${s.price_aed} · ${s.duration_minutes} min`,
+    onPick: () => { state.service = s; pickStaff(data.staff); }
+  })));
+}
+
+function pickStaff(staff) {
+  bubble(`Great choice — ${state.service.name}. Who would you like?`);
+  chips(staff.map(s => ({
+    label: `${s.name} (${s.role})`,
+    onPick: () => { state.staff = s; pickDate(); }
+  })));
+}
+
+function pickDate() {
+  bubble(`With ${state.staff.name}. Which day suits you?`);
+  const opts = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    const iso = d.toISOString().slice(0, 10);
+    const label = (i === 0 ? 'Today · ' : i === 1 ? 'Tomorrow · ' : '') +
+      d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    opts.push({ label, onPick: () => { state.date = iso; state.dateLabel = label; pickTime(); } });
+  }
+  chips(opts);
+}
+
+async function pickTime() {
+  const { data } = await api(`/slots?date=${state.date}&staff_id=${state.staff.id}`);
+  const free = (data.free_slots || {})[state.staff.id] || [];
+  if (!free.length) {
+    bubble(`Sorry, ${state.staff.name} is fully booked that day. Pick another day?`);
+    return pickDate();
+  }
+  bubble(`These times are free with ${state.staff.name} on ${state.dateLabel}. Tap one:`);
+  chips(free.map(t => ({ label: t, onPick: () => { state.time = t; askName(); } })));
+}
+
+function askName() {
+  bubble(`Perfect — ${state.service.name} with ${state.staff.name}, ${state.dateLabel} at ${state.time}.\nWhat's your name?`);
+  askText('name', 'Your name');
+}
+
+function confirmStep() {
+  bubble(`Please confirm:\n💇 ${state.service.name} — AED ${state.service.price_aed} (demo price)\n` +
+         `🧑 ${state.staff.name}\n📅 ${state.dateLabel} at ${state.time}\n` +
+         `👤 ${state.name} · ${state.phone}`);
+  chips([
+    { label: '✅ Confirm booking', onPick: () => book(state.date, state.time) },
+    { label: '↻ Start over', onPick: start },
+  ]);
+}
+
+async function book(date, time) {
+  const { ok, status, data } = await api('/bookings', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      customer_name: state.name, phone: state.phone,
+      service_id: state.service.id, staff_id: state.staff.id, date, time })
+  });
+  if (ok) {
+    bubble(`🎉 Booking confirmed!\n${data.service_name} with ${state.staff.name}\n` +
+           `📅 ${data.date} at ${data.time} (${data.duration_minutes} min)\n` +
+           `💰 AED ${data.price_aed} — pay at the salon\n🔖 Booking ID: ${data.id}\n` +
+           `We'll send a reminder before your appointment. See you soon, ${state.name}!`);
+    chips([{ label: 'Book another appointment', onPick: start }]);
+  } else if (status === 409) {
+    const alts = data.detail.next_free_slots || [];
+    bubble(`😔 Sorry, ${state.staff.name} just got booked at ${time} on ${date}.\n` +
+           `These next slots are free — tap one and I'll book it straight away:`);
+    chips(alts.map(s => ({
+      label: `${s.date} · ${s.time}`,
+      onPick: () => { state.date = s.date; state.time = s.time; book(s.date, s.time); }
+    })).concat([{ label: 'Pick a different day', onPick: pickDate }]));
+  } else {
+    bubble(`⚠️ Something went wrong (${status}). Please try again.`);
+    chips([{ label: '↻ Start over', onPick: start }]);
+  }
+}
+
+start();
+</script>
+</body>
+</html>
